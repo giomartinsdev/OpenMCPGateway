@@ -767,6 +767,35 @@ def gateway_advertised_live(restarted, slug: str) -> None:
     assert not restarted.router.pending, restarted.router.pending
 
 
+@then("the projection checkpoint is the gateway's last log position")
+def checkpoint_is_global(container, runner, gateway: dict) -> None:
+    """The number saved must be the one `read_all` resumes from."""
+    from sqlalchemy import text
+
+    async def read() -> tuple[int, int]:
+        async with container.database.session() as session:
+            checkpoint = await session.scalar(
+                text(
+                    "SELECT global_seq FROM projection_checkpoints "
+                    "WHERE name = 'read_models'"
+                )
+            )
+            position = await session.scalar(
+                text(
+                    "SELECT max(global_seq) FROM events WHERE aggregate_id = :id"
+                ),
+                {"id": gateway["id"]},
+            )
+        return int(checkpoint or 0), int(position or 0)
+
+    checkpoint, position = runner.run(read())
+    # The gateway fixture's writes are the newest commands in the log, so the
+    # checkpoint saved by the last one has to land exactly on that row. With the
+    # old code it landed on the stream's sequence (a small number), which is the
+    # regression this scenario exists for.
+    assert checkpoint == position, (checkpoint, position)
+
+
 @when("the operator rotates that key", target_fixture="rotated_key")
 def rotate_key(container, runner, operator: str, gateway: dict,
                issued_key: dict) -> dict:

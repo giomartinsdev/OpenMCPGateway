@@ -77,8 +77,15 @@ class CommandHandler:
         # write. Ordering within a stream is guaranteed by `sequence`.
         for event in appended:
             await self._projections.apply(event.sequence, event)
+        # The checkpoint is a cursor in the GLOBAL log — `read_all` resumes from
+        # it with `global_seq > cursor`. `event.sequence` is the position inside
+        # the aggregate's stream, so for the first gateway of a deployment it is
+        # 1, 2, 3: saving it here rewinds the checkpoint to a number the log
+        # passed thousands of events ago, and every restart replays the whole
+        # store (`Container.create` -> `replay_projections`). Ask the log.
         await self._store.save_checkpoint(
-            self._projections.name, appended[-1].sequence
+            self._projections.name,
+            await self._store.global_seq_of(appended[-1].event_id),
         )
         log.info(
             "command.committed",
