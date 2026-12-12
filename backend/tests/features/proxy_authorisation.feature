@@ -158,6 +158,14 @@ Feature: Proxy authorisation
     And a second container starts against the same database
     Then the "demo" gateway is advertised as live
 
+  # The checkpoint is a cursor in the global log, compared against
+  # `events.global_seq` on every boot. Saving the *stream* position instead
+  # (1, 2, 3 for the first gateway) rewinds it to a point the log passed
+  # thousands of events ago, and each restart replays the entire store.
+  Scenario: The checkpoint records the log position, not the stream position
+    Given a gateway "solo" with api_key auth proxying a real MCP server
+    Then the projection checkpoint is the gateway's last log position
+
   Scenario: Rotating a key returns the new one and kills the old one
     # Rotation exists because the plaintext is unrecoverable: a key that leaked,
     # or one whose owner forgot it, has to be replaced without a window where

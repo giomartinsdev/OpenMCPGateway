@@ -263,6 +263,21 @@ class PostgresEventStore:
         async with self._db.session() as session, session.begin():
             await session.execute(statement)
 
+    async def global_seq_of(self, event_id: str) -> int:
+        """Where an appended event landed in the global log.
+
+        `save_checkpoint` takes a `global_seq` (it is the cursor `read_all`
+        resumes from), but `append` hands back events whose `sequence` is the
+        position *inside the aggregate's stream*. The two are different numbers
+        for every stream but the oldest one, so a caller that wants the log
+        position has to ask the log.
+        """
+        async with self._db.session() as session:
+            value = await session.scalar(
+                select(events.c.global_seq).where(events.c.event_id == event_id)
+            )
+        return int(value or 0)
+
     async def reset_projections(self) -> None:
         async with self._db.session() as session, session.begin():
             await session.execute(delete(projection_checkpoints))
